@@ -45,7 +45,8 @@
     "semantic-documentation-agora-pack-service-precedence-revalidation-2026-11-27.json",
     "semantic-documentation-owner-revalidation-2026-11-27.json",
     "semantic-documentation-owner-revalidation-2026-12-02.json",
-    "semantic-documentation-owner-revalidation-2026-12-04.json"
+    "semantic-documentation-owner-revalidation-2026-12-04.json",
+    "semantic-documentation-import-stream-revalidation-2026-12-04.json"
   ],
   "boundary": "Manual source-editorial review only. The audit independently reopens stale canonical sections or source bytes. This artifact grants no publication approval and does not certify browser, provider or business acceptance.",
   "items": [
@@ -4239,8 +4240,8 @@
     "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": "22ab339d809a0760ff66c87dabc7428272bbe4a5f992d440d01c51683ca63a1f",
     "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": "0ff4b810efa4560bf36a76c4682e054a42df5f383cd1c6d3508ad027f9738fb7",
     "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js": "f11d7cb42dc65048a09f8fbf92070416eba69bd2d145f8d4107c73104954a9f7",
-    "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js": "e1289112e490e5754767e431445125d3b214a699696986ca5eeae620e73beef9",
-    "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": "1f36b0e237b8d0665365b2a2e7e1b7d8038d80225e0bf788226bb367c45d1dd6",
+    "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js": "0aa636e56568dd39dd284e32e429c01ae0bfe425bf4cdc95928543239cb4063d",
+    "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": "aa2194bb5dd1881589f079ec21232f8d81601e6220019afc6a444965dcaa0dcf",
     "nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService.js": "9d9ca61a6f0b8b4be0c0759731b832a7f90b22d1d934d8147c1b6558ff999927",
     "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js": "7c147e415a12c98956d55fbb29a8bd7d7cf158443b49ef71aabf974ad52e900a",
     "nodics.foundation/modules/nData/nExport/excelExport/src/service/defaultExcelExportRenderService.js": "108c6737fe750028c88efa087818e2bf98d9ba717e4940cf6195ecdcc7f5e563",
@@ -4483,25 +4484,14 @@
     "reviewedAt": "2026-12-04",
     "reviewer": "Codex",
     "scope": [
-      "Axis setup and user-safe error contracts",
-      "CMS exact source map",
-      "Import/export provider guides",
-      "Commerce product, price, inventory, and fulfillment authoring",
-      "Documentation publishing runbook",
-      "Module Registry journey",
-      "Commerce Search guide",
-      "Payment Core and provider split",
-      "Communication providers",
-      "Workflow and BPM source map",
-      "Release and upgrade compatibility",
-      "Internal-only classification register"
+      "Import/export provider guides"
     ],
-    "requalifiedItems": 12,
-    "retainedCurrentItems": 10,
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
     "qualifiedItems": 22,
     "totalItems": 22,
     "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
-    "latestOwnerReview": "semantic-documentation-owner-revalidation-2026-12-04.json",
+    "latestOwnerReview": "semantic-documentation-import-stream-revalidation-2026-12-04.json",
     "openItems": []
   },
   "readmeConsolidation": {

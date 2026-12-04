@@ -1,0 +1,44 @@
+{
+  "reviewType": "BOUNDED_SOURCE_EDITORIAL_REVALIDATION",
+  "date": "2026-12-04",
+  "priorAggregate": "9de893b6f9268f8edcbf24362eec9629d0944f94cd4ffc15e6cd24c61f9fb264",
+  "scope": [
+    "Import/export provider guides"
+  ],
+  "items": [
+    {
+      "item": "Import/export provider guides",
+      "requestedAction": "Document JavaScript, JSON, CSV, Excel, generated exports, parser behavior, safety, masking, and customization.",
+      "assessment": "CSV still streams parser rows and JSON still streams the records in a top-level array. Pipeline teardown preserves the original receiver refusal on Node 22 and 24. Filesystem errors retain their identity. The current source guide continues to describe both input formats, parser options and bounded owner batches.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js",
+          "previousSha256": "1f36b0e237b8d0665365b2a2e7e1b7d8038d80225e0bf788226bb367c45d1dd6",
+          "reviewedSha256": "aa2194bb5dd1881589f079ec21232f8d81601e6220019afc6a444965dcaa0dcf"
+        },
+        {
+          "file": "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js",
+          "previousSha256": "e1289112e490e5754767e431445125d3b214a699696986ca5eeae620e73beef9",
+          "reviewedSha256": "0aa636e56568dd39dd284e32e429c01ae0bfe425bf4cdc95928543239cb4063d"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "data.import-export-provider-guides",
+          "articleBlocksSha256": "5b40b922567e06b60e49903fa864b556ee9394c8218af95893121b6504cac529",
+          "anchors": [
+            "dataImportExportProviderGuides-2-provider-model",
+            "dataImportExportProviderGuides-3-javascript-release-data",
+            "dataImportExportProviderGuides-4-json-csv-and-excel",
+            "dataImportExportProviderGuides-5-export-contract",
+            "dataImportExportProviderGuides-6-customization-and-extension-guidance"
+          ]
+        }
+      ],
+      "verification": [
+        "Both runtime versions passed the nine processor ownership checks, including exact owner error identity, a missing source, ordered batches and malformed JSON."
+      ]
+    }
+  ],
+  "remaining": []
+}

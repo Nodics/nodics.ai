@@ -79,9 +79,13 @@ test('real tenant-configured CSV and JSON parsers emit all rows in order, pause 
     await json.handleFiles(f.request,{},[file],4);
     assert.deepEqual(f.calls.flatMap(c=>c.models).map(row=>row.code),['a','b','c']);
     assert.deepEqual(f.calls.map(c=>c.version),['4_0','4_1','4_2']);
-    let attempts=0; SERVICE.DefaultPipelineService.start=async()=>{attempts++;throw new Error('owner write refused');};
-    await assert.rejects(csv.handleFiles(f.request,{},[source],0),/owner write refused/);
-    await assert.rejects(json.handleFiles(f.request,{},[file],0),/owner write refused/);assert.equal(attempts,2);
+    const ownerFailure = new Error('owner write refused');
+    let attempts = 0;
+    SERVICE.DefaultPipelineService.start = async () => { attempts++; throw ownerFailure; };
+    await assert.rejects(csv.handleFiles(f.request, {}, [source], 0), error => error === ownerFailure);
+    await assert.rejects(json.handleFiles(f.request, {}, [file], 0), error => error === ownerFailure);
+    assert.equal(attempts, 2);
+    await assert.rejects(json.handleFiles(f.request, {}, [path.join(dir, 'missing.json')], 0), { code: 'ENOENT' });
     await fs.writeFile(file,'[{"code":"a"}');
     await assert.rejects(json.handleFiles(f.request,{},[file],0));
     const invalid=runtime({readBufferSize:0});

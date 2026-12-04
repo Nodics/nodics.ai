@@ -122,8 +122,9 @@ module.exports = {
         for (const file of files) {
             const parser = csv(options, { objectMode: true });
             const fileIndex = index++;
+            // Let pipeline tear down the parser after it receives the owner’s error.
             await pipeline(fs.createReadStream(file, { encoding }), parser,
-                rows => importRows.importParsedRows(request, fileIndex, rows));
+                rows => importRows.importParsedRows(request, fileIndex, rows.iterator({ destroyOnReturn: false })));
         }
     }
 };

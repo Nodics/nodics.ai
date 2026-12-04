@@ -147,7 +147,9 @@ module.exports = {
       });
       try {
         await pipeline(input, decoder,
-          async function* values(entries) { for await (const entry of entries) yield entry.value; },
+          async function* values(entries) {
+            for await (const entry of entries.iterator({ destroyOnReturn: false })) yield entry.value;
+          },
           async rows => {
             try { await importRows.importParsedRows(request, fileIndex, rows); }
             catch (error) { handlerError = error; throw error; }
