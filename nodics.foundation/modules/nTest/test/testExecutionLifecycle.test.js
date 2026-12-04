@@ -55,7 +55,7 @@ test('Mocha failures reach callers and restore the previous channel and integrat
             nTestPool: pool('integration', () => { seen.push([channel, integration]); })
         };
         const unit = service.runUTest({});
-        await running;
+        await Promise.race([running, unit.then(() => assert.fail('Mocha completed before starting the unit test'))]);
         const next = service.runNTest({});
         releaseUnit();
         await assert.rejects(unit, { code: 'ERR_SYS_00000' });

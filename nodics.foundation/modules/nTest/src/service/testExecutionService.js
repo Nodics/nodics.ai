@@ -28,7 +28,8 @@
  */
 
 const _ = require('lodash');
-const Mocha = require('mocha');
+const mochaPackage = require('mocha');
+const Mocha = mochaPackage.Mocha ?? mochaPackage;
 // Mocha pools share the process-wide active channel and integration-running flag.
 let pendingRun = Promise.resolve();
 const Test = Mocha.Test;
